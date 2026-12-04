@@ -14,7 +14,7 @@ public sealed class NetworkOptimizer
     private const string GameUdpPorts = "29450-29460";
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
     private sealed record Node(string Name, IPAddress Ip, int Port);
-    private sealed record Probe(Node Node, double? Ms);
+    private sealed record Probe(Node Node, double? Ms, double LossPercent, double JitterMs) { public double Score => Ms.HasValue ? Ms.Value + JitterMs * 1.5 + LossPercent * 2.0 : double.PositiveInfinity; }
 
     public async Task<NetworkReport> RunAsync(Action<string> log)
     {
@@ -23,8 +23,8 @@ public sealed class NetworkOptimizer
         if (nodes.Count == 0) throw new InvalidOperationException("Список серверов пуст. Блокировка не применялась.");
         log($"Получено узлов: {nodes.Count}. Проверяю задержку до каждого...");
         var probes = await ProbeAllAsync(nodes);
-        foreach (var p in probes.OrderBy(x => x.Ms ?? double.MaxValue)) log(Format(p));
-        var best = probes.Where(x => x.Ms.HasValue).OrderBy(x => x.Ms).FirstOrDefault();
+        foreach (var p in probes.OrderBy(x => x.Score)) log(Format(p));
+        var best = probes.Where(x => x.Ms.HasValue).OrderBy(x => x.Score).FirstOrDefault();
         if (best is null)
         {
             log("Ни один узел не ответил на ICMP. Выбрать лучший сервер безопасно нельзя.");
@@ -121,15 +121,18 @@ public sealed class NetworkOptimizer
             {
                 var times = new List<long>();
                 using var ping = new Ping();
-                for (var i = 0; i < 5; i++)
+                for (var i = 0; i < 10; i++)
                 {
                     try { var r = await ping.SendPingAsync(node.Ip, 900); if (r.Status == IPStatus.Success) times.Add(r.RoundtripTime); }
                     catch { }
                     await Task.Delay(60);
                 }
-                if (times.Count < 2) return new Probe(node, null);
-                times.Sort();
-                return new Probe(node, times.Count % 2 == 0 ? (times[times.Count/2-1] + times[times.Count/2])/2.0 : times[times.Count/2]);
+                var loss = (10 - times.Count) * 10.0;
+                if (times.Count < 2) return new Probe(node, null, loss, 0);
+                var ordered = times.OrderBy(x => x).ToList();
+                var median = ordered.Count % 2 == 0 ? (ordered[ordered.Count/2-1] + ordered[ordered.Count/2])/2.0 : ordered[ordered.Count/2];
+                var jitter = times.Zip(times.Skip(1), (a,b) => Math.Abs(b-a)).DefaultIfEmpty(0).Average();
+                return new Probe(node, median, loss, jitter);
             }
             finally { limit.Release(); }
         });
@@ -152,7 +155,7 @@ public sealed class NetworkOptimizer
     }
 
     private static string Format(Probe p) => p.Ms.HasValue
-        ? $"{p.Node.Name} ({p.Node.Ip}) — {p.Ms.Value:0.0} мс"
+        ? $"{p.Node.Name} ({p.Node.Ip}) — {p.Ms.Value:0.0} мс | джиттер {p.JitterMs:0.0} мс | потери {p.LossPercent:0}%"
         : $"{p.Node.Name} ({p.Node.Ip}) — ICMP не отвечает";
 
     private static async Task<int> RunElevatedAsync(string script)
