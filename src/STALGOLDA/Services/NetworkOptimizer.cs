@@ -77,6 +77,7 @@ public sealed class NetworkOptimizer
             using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(BackupPath));
             var adapter = doc.RootElement.GetProperty("Adapter").GetString() ?? throw new InvalidDataException("Adapter name missing");
             var original = doc.RootElement.GetProperty("AllowComputerToTurnOffDevice").GetString() ?? "Enabled";
+            if (original is not ("Enabled" or "Disabled")) throw new InvalidDataException("Invalid saved adapter power state");
             var safeName = adapter.Replace("'", "''");
             var script = $"$ErrorActionPreference='Stop'; Set-NetAdapterPowerManagement -Name '{safeName}' -AllowComputerToTurnOffDevice {original} -NoRestart";
             var result = await RunPowerShellAsync(script);
