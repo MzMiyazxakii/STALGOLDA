@@ -1,25 +1,54 @@
 using System.Windows;
 using STALGOLDA.Services;
+
 namespace STALGOLDA;
+
 public partial class MainWindow : Window
 {
     private readonly NetworkOptimizer _optimizer = new();
-    public MainWindow() { InitializeComponent(); Log("STALGOLDA запущена. Ожидание команды."); }
+    public MainWindow() { InitializeComponent(); Log("STALGOLDA готова. Запусти STALCRAFT перед выбором сервера."); }
+
     private async void OptimizeButton_Click(object sender, RoutedEventArgs e)
     {
-        OptimizeButton.IsEnabled = false; OptimizeButton.Content = "ПРОВЕРКА..."; StatusText.Text = "Выполняется диагностика";
+        OptimizeButton.IsEnabled = false;
+        OptimizeButton.Content = "СКАНИРОВАНИЕ RU-СЕРВЕРОВ...";
+        StatusText.Text = "Проверка серверов";
         try
         {
             var report = await _optimizer.RunAsync(line => Dispatcher.Invoke(() => Log(line)));
-            AdapterText.Text = report.AdapterName ?? "Не определён";
-            GatewayText.Text = report.Gateway ?? "Не обнаружен";
-            PingText.Text = report.TunnelCandidates.FirstOrDefault(x => x.Contains("мс")) ?? "Маршруты не измерены";
-            GameConnectionText.Text = string.Join("\n", new[] { "МАРШРУТЫ И ТУННЕЛИ:", report.TunnelCandidates.Count == 0 ? "Не найдены." : string.Join("\n", report.TunnelCandidates), "ИГРОВОЕ СОЕДИНЕНИЕ:", report.GameEndpoints.Count == 0 ? "TCP endpoint не найден." : string.Join("\n", report.GameEndpoints), report.GameUdpSockets.Count == 0 ? "Локальные UDP-сокеты не найдены." : "UDP-порты: " + string.Join(", ", report.GameUdpSockets) });
-            StatusText.Text = "Маршруты проверены";
-            Log("Проверены доступные интерфейсы. Для GearUP-подобного туннеля нужна собственная relay-сеть; публичные ICMP-пробы не равны игровому пингу.");
+            AdapterText.Text = report.BestServerName ?? "Не выбран";
+            GatewayText.Text = report.BestServerIp ?? "—";
+            PingText.Text = report.BestServerLatencyMs.HasValue ? $"{report.BestServerLatencyMs:0.0} мс" : "—";
+            GameConnectionText.Text = string.Join("\n", report.ServerResults);
+            if (!string.IsNullOrWhiteSpace(report.BestServerIp) && !string.IsNullOrWhiteSpace(report.GameExecutablePath))
+            {
+                StatusText.Text = $"Выбран {report.BestServerName}";
+                var applied = await _optimizer.ApplyBestServerAsync(report, line => Dispatcher.Invoke(() => Log(line)));
+                StatusText.Text = applied ? $"Активен выбор: {report.BestServerName}" : "Сервер найден; блокировка не применена";
+            }
+            else
+            {
+                StatusText.Text = "Сервер найден; запусти игру";
+                Log("Сервер выбран по задержке, но блокировка не применена: нужен запущенный EXE игры.");
+            }
         }
-        catch (Exception ex) { StatusText.Text = "Не удалось завершить"; Log("ОШИБКА: " + ex.Message); }
-        finally { OptimizeButton.IsEnabled = true; OptimizeButton.Content = "ОПТИМИЗИРОВАТЬ"; }
+        catch (Exception ex) { StatusText.Text = "Ошибка"; Log("ОШИБКА: " + ex.Message); }
+        finally { OptimizeButton.IsEnabled = true; OptimizeButton.Content = "НАЙТИ И ВЫБРАТЬ ЛУЧШИЙ"; }
     }
-    private void Log(string message) { LogBox.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}"); LogBox.ScrollToEnd(); }
+
+    private async void RestoreButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await _optimizer.RestoreServerAccessAsync(line => Dispatcher.Invoke(() => Log(line)));
+            StatusText.Text = "Блокировка снята";
+        }
+        catch (Exception ex) { Log("ОШИБКА СНЯТИЯ БЛОКИРОВКИ: " + ex.Message); }
+    }
+
+    private void Log(string message)
+    {
+        LogBox.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
+        LogBox.ScrollToEnd();
+    }
 }
