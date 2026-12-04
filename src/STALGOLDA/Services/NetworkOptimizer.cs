@@ -64,6 +64,38 @@ public sealed class NetworkOptimizer
         };
     }
 
+
+    public async Task<bool> RestoreAsync(Action<string> log)
+    {
+        if (!File.Exists(BackupPath))
+        {
+            log("Сохранённая копия настроек адаптера не найдена.");
+            return false;
+        }
+        try
+        {
+            using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(BackupPath));
+            var adapter = doc.RootElement.GetProperty("Adapter").GetString() ?? throw new InvalidDataException("Adapter name missing");
+            var original = doc.RootElement.GetProperty("AllowComputerToTurnOffDevice").GetString() ?? "Enabled";
+            var safeName = adapter.Replace("'", "''");
+            var script = $"$ErrorActionPreference='Stop'; Set-NetAdapterPowerManagement -Name '{safeName}' -AllowComputerToTurnOffDevice {original} -NoRestart";
+            var result = await RunPowerShellAsync(script);
+            if (result.StartsWith("ERROR:", StringComparison.Ordinal))
+            {
+                log("Не удалось восстановить настройку: " + result);
+                return false;
+            }
+            File.Delete(BackupPath);
+            log($"Исходная настройка энергосбережения адаптера «{adapter}» восстановлена ({original}).");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            log("Ошибка восстановления: " + ex.Message);
+            return false;
+        }
+    }
+
     private static NetworkInterface? FindPrimaryAdapter()
     {
         return NetworkInterface.GetAllNetworkInterfaces()
