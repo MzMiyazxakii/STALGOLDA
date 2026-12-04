@@ -1,32 +1,29 @@
 # STALGOLDA
 
-Windows 10/11 x64 network diagnostics and safe optimization utility for STALZONE.
+Windows 10/11 x64 utility for selecting a lower-latency RU STALCRAFT game tunnel and restricting the game to that endpoint.
 
 ## Current implementation
 
-- .NET 10 / WPF desktop application.
-- Prefers a physical Ethernet/Wi-Fi adapter with an IPv4 gateway and excludes common VPN/tunnel interfaces (including Radmin VPN) from the physical-uplink selection. If no physical interface is available, the fallback is explicitly reported.
-- Detects the active IPv4 gateway.
-- Measures ICMP median RTT to the local gateway.
-- Detects STALZONE/STALCRAFT processes, enumerates their established TCP remote endpoints, and lists UDP local sockets owned by the game process.
-- Measures ICMP reachability/RTT for discovered TCP endpoints when the remote host permits ICMP.
-- Can disable the Windows setting that allows the OS to power off a supported network adapter. The previous value is saved to `%ProgramData%\\STALGOLDA\\network-backup.json`.
-- Requests administrator elevation because changing adapter power management requires it.
+- .NET 10 / WPF.
+- Retrieves the current RU server/tunnel address list from `backend.stalcraftx.ru/address_list?login=User`.
+- Parses pools such as `MSK2` and individual tunnel nodes such as `MSK2-1` through `MSK2-16`.
+- Probes each published IPv4 endpoint with 10 ICMP samples.
+- Ranks reachable endpoints using median RTT, inter-sample jitter, and packet-loss percentage.
+- Detects the running STALCRAFT/STALZONE executable.
+- Installs a Windows Firewall outbound UDP block rule for the other listed RU node IPs, scoped to the game's executable and UDP ports 29450-29460. The selected endpoint is excluded from the block list.
+- Provides a restore action that removes the STALGOLDA firewall rule.
+- The application itself runs asInvoker. Administrator elevation is requested only when installing or removing firewall rules.
 
-## Important networking limitations
+## Important limitations
 
-A successful ping to a game server is not proof of good hit registration. ICMP may be blocked or rate-limited, and ICMP RTT is not the same as the game's UDP/TCP transport latency. The current build does not inspect encrypted game traffic, does not modify packets, and does not claim to repair server-side hit validation.
+The endpoint list is retrieved from a documented but unofficially described game backend interface. The server address list can change. If the endpoint is unavailable or no node answers ICMP, the application refuses to apply a block rule.
 
-The application now enumerates the game's UDP local sockets through Windows networking APIs. This confirms which local ports the game owns, but does not identify the remote UDP server: Windows' UDP endpoint table does not provide a remote address. The app deliberately labels these as local sockets and does not report them as server endpoints. The next required layer is per-process packet capture/ETW correlation to map outbound UDP packets to remote IP:port, followed by sequence-aware or capture-based jitter/loss analysis. ICMP probes alone cannot establish UDP loss or game RTT.
+ICMP ranking is a preliminary route-quality estimate, not the actual in-game UDP RTT. Some nodes may block or rate-limit ICMP. The score uses median latency, jitter between successful probes, and packet loss; a final choice should be verified in the live game.
 
-A client cannot move an already established session to another server. Automatic best-server selection will only be enabled where STALZONE exposes a supported server-selection/reconnect mechanism. The application will not inject into the game, bypass anti-cheat, spoof packets, or change undocumented game files.
+The firewall rule only restricts the game executable's outbound UDP traffic to the listed server IPs and port range. It does not create a GearUP-style relay network or change the ISP route. It selects among the game's published tunnel endpoints and prevents the client from using the other listed endpoints. Reconnect to the game world after applying the rule. Use the restore button to remove the rule.
 
 ## Build
-
-Open `STALGOLDA.sln` with Visual Studio 2026 / .NET 10 SDK, or run:
 
 ```powershell
 dotnet publish src/STALGOLDA/STALGOLDA.csproj -c Release -r win-x64 --self-contained true
 ```
-
-The application manifest requests administrator elevation. The adapter power-management change is conditional on the adapter exposing the setting and is recorded for rollback.
