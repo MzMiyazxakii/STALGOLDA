@@ -1,0 +1,1 @@
+<Application x:Class="STALGOLDA.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" StartupUri="MainWindow.xaml"><Application.Resources><SolidColorBrush x:Key="PanelBrush" Color="#CC171B24"/><SolidColorBrush x:Key="AccentBrush" Color="#FF58D6A3"/></Application.Resources></Application>
