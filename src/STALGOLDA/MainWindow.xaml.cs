@@ -13,10 +13,10 @@ public partial class MainWindow : Window
             var report = await _optimizer.RunAsync(line => Dispatcher.Invoke(() => Log(line)));
             AdapterText.Text = report.AdapterName ?? "Не определён";
             GatewayText.Text = report.Gateway ?? "Не обнаружен";
-            PingText.Text = report.GatewayLatencyMs is null ? "Недоступен" : $"{report.GatewayLatencyMs} мс";
-            GameConnectionText.Text = string.Join("\n", new[] { report.GameEndpoints.Count == 0 ? "Удалённые TCP endpoints не найдены." : string.Join("\n", report.GameEndpoints), report.GameUdpSockets.Count == 0 ? "UDP-сокеты процесса не найдены." : "Локальные UDP-сокеты:\n" + string.Join("\n", report.GameUdpSockets) });
-            StatusText.Text = report.ChangesApplied ? "Оптимизация применена" : "Диагностика завершена";
-            Log("Готово. Серверные механизмы регистрации попаданий находятся вне контроля клиента.");
+            PingText.Text = report.TunnelCandidates.FirstOrDefault(x => x.Contains("мс")) ?? "Маршруты не измерены";
+            GameConnectionText.Text = string.Join("\n", new[] { "МАРШРУТЫ И ТУННЕЛИ:", report.TunnelCandidates.Count == 0 ? "Не найдены." : string.Join("\n", report.TunnelCandidates), "ИГРОВОЕ СОЕДИНЕНИЕ:", report.GameEndpoints.Count == 0 ? "TCP endpoint не найден." : string.Join("\n", report.GameEndpoints), report.GameUdpSockets.Count == 0 ? "Локальные UDP-сокеты не найдены." : "UDP-порты: " + string.Join(", ", report.GameUdpSockets) });
+            StatusText.Text = "Маршруты проверены";
+            Log("Проверены доступные интерфейсы. Для GearUP-подобного туннеля нужна собственная relay-сеть; публичные ICMP-пробы не равны игровому пингу.");
         }
         catch (Exception ex) { StatusText.Text = "Не удалось завершить"; Log("ОШИБКА: " + ex.Message); }
         finally { OptimizeButton.IsEnabled = true; OptimizeButton.Content = "ОПТИМИЗИРОВАТЬ"; }
