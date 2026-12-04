@@ -14,7 +14,7 @@ public partial class MainWindow : Window
             AdapterText.Text = report.AdapterName ?? "Не определён";
             GatewayText.Text = report.Gateway ?? "Не обнаружен";
             PingText.Text = report.GatewayLatencyMs is null ? "Недоступен" : $"{report.GatewayLatencyMs} мс";
-            GameConnectionText.Text = report.GameEndpoints.Count == 0 ? "Активное подключение не найдено. Запусти STALZONE и повтори проверку." : string.Join("\n", report.GameEndpoints);
+            GameConnectionText.Text = string.Join("\n", new[] { report.GameEndpoints.Count == 0 ? "Удалённые TCP endpoints не найдены." : string.Join("\n", report.GameEndpoints), report.GameUdpSockets.Count == 0 ? "UDP-сокеты процесса не найдены." : "Локальные UDP-сокеты:\n" + string.Join("\n", report.GameUdpSockets) });
             StatusText.Text = report.ChangesApplied ? "Оптимизация применена" : "Диагностика завершена";
             Log("Готово. Серверные механизмы регистрации попаданий находятся вне контроля клиента.");
         }
