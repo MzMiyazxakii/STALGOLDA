@@ -153,7 +153,7 @@ public sealed class NetworkOptimizer
             using var doc = JsonDocument.Parse(output);
             var rows = doc.RootElement.ValueKind == JsonValueKind.Array
                 ? doc.RootElement.EnumerateArray().ToArray()
-                : [doc.RootElement];
+                : new[] { doc.RootElement };
             return rows.Select(e => (e.GetProperty("RemoteAddress").GetString() ?? "", e.GetProperty("RemotePort").GetInt32()))
                 .Where(x => IPAddress.TryParse(x.Item1, out _)).Distinct().ToList();
         }
