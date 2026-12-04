@@ -33,12 +33,12 @@ public sealed class NetworkOptimizer
 
         var game = FindGameProcess();
         if (game.Path is null) log("STALZONE не найдена или путь к EXE недоступен. Сначала запусти игру; блокировка без привязки к EXE запрещена.");
-        log($"Лучший по ICMP: {best.Node.Name} ({best.Node.Ip}) — {best.Ms:0.0} мс.");
+        log($"Лучший узел по совокупности задержки, джиттера и потерь: {best.Node.Name} ({best.Node.Ip}) — {best.Ms:0.0} мс, джиттер {best.JitterMs:0.0} мс, потери {best.LossPercent:0}%.");
         log("ICMP — предварительный рейтинг. Фактический игровой RTT может отличаться.");
         return new NetworkReport
         {
             BestServerName = best.Node.Name, BestServerIp = best.Node.Ip.ToString(),
-            BestServerLatencyMs = best.Ms, ServerResults = probes.OrderBy(x => x.Ms ?? double.MaxValue).Select(Format).ToList(),
+            BestServerLatencyMs = best.Ms, ServerResults = probes.OrderBy(x => x.Score).Select(Format).ToList(),
             GameExecutablePath = game.Path, BlockedServerCount = nodes.Select(x => x.Ip).Distinct().Count() - 1
         };
     }
